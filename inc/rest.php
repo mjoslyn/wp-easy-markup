@@ -20,25 +20,25 @@ defined( 'ABSPATH' ) || exit;
 add_action(
 	'rest_api_init',
 	function () {
-		$ns    = 'easy-markup/v1';
+		$ns = 'easy-markup/v1';
+		// Staff for the page a request is about: the `post` sent with it.
 		$staff = function ( WP_REST_Request $r ) {
-			// A route about one comment or link (/comments/<id>, /links/<id>): the item's own page
-			// decides, and any `post` sent with it is ignored. Only the route's own <id> counts, never an
-			// `id` added to the query, so a list route can't be pointed at another page's item.
-			$url_params = $r->get_url_params();
-			if ( isset( $url_params['id'] ) ) {
-				$is_link = 'links' === explode( '/', trim( $r->get_route(), '/' ) )[2];
-				$row     = $is_link ? easy_markup_get_link( (int) $url_params['id'] ) : easy_markup_get_comment( (int) $url_params['id'] );
-				if ( ! $row ) {
-					return false;
-				}
-				if ( $is_link && easy_markup_link_is_site( $row ) ) {
-					return current_user_can( EASY_MARKUP_SITE_CAP );
-				}
-				return easy_markup_is_staff( (int) $row->post_id );
-			}
 			$post_id = (int) $r['post'];
 			return $post_id && easy_markup_is_staff( $post_id );
+		};
+		// A route about one comment or link (/comments/<id>, /links/<id>): the item's own page decides, and
+		// any `post` sent with it is ignored. Each route has its own check, so what the item is never depends
+		// on the request's path (WordPress matches routes without regard to case: /LINKS/5 is /links/5).
+		$comment_staff = function ( WP_REST_Request $r ) {
+			$row = easy_markup_get_comment( (int) $r->get_url_params()['id'] );
+			return $row && easy_markup_is_staff( (int) $row->post_id );
+		};
+		$link_staff    = function ( WP_REST_Request $r ) {
+			$row = easy_markup_get_link( (int) $r->get_url_params()['id'] );
+			if ( ! $row ) {
+				return false;
+			}
+			return easy_markup_link_is_site( $row ) ? current_user_can( EASY_MARKUP_SITE_CAP ) : easy_markup_is_staff( (int) $row->post_id );
 		};
 
 		register_rest_route(
@@ -90,7 +90,7 @@ add_action(
 			array(
 				array(
 					'methods'             => 'POST',
-					'permission_callback' => $staff,
+					'permission_callback' => $comment_staff,
 					'callback'            => function ( WP_REST_Request $r ) {
 						$action = (string) $r['action'];
 						if ( ! in_array( $action, array( 'resolve', 'reopen' ), true ) ) {
@@ -102,7 +102,7 @@ add_action(
 				),
 				array(
 					'methods'             => 'DELETE',
-					'permission_callback' => $staff,
+					'permission_callback' => $comment_staff,
 					'callback'            => function ( WP_REST_Request $r ) {
 						return rest_ensure_response( array( 'deleted' => easy_markup_delete_comment( (int) $r['id'] ) ) );
 					},
@@ -143,7 +143,7 @@ add_action(
 			'/links/(?P<id>\d+)',
 			array(
 				'methods'             => 'DELETE',
-				'permission_callback' => $staff,
+				'permission_callback' => $link_staff,
 				'callback'            => function ( WP_REST_Request $r ) {
 					easy_markup_revoke_link( (int) $r['id'] );
 					return rest_ensure_response( easy_markup_link_out( easy_markup_get_link( (int) $r['id'] ) ) );
