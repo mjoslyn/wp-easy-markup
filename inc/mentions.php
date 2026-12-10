@@ -6,7 +6,8 @@
  * emails them, once per comment, never the author. A handle is the part of the person's email address
  * before the at sign, in lower case (jsmith for jsmith@example.org); when two people share one, the
  * later account (by user ID) gets jsmith2, jsmith3 and so on. Staff = users who can edit pages.
- * Guests' comments notify nobody.
+ * Guests' comments notify nobody. Markup > Settings > Emails turns mention emails off; then the
+ * scripts offer no handles to mention.
  *
  * @package EasyMarkup
  */
@@ -36,9 +37,12 @@ function easy_markup_people(): array {
 	return $out;
 }
 
-/** For the scripts: [ { handle, name } ]. */
+/** For the scripts: [ { handle, name } ], none when mention emails are off. */
 function easy_markup_people_out(): array {
 	$out = array();
+	if ( ! easy_markup_mention_emails_on() ) {
+		return $out;
+	}
 	foreach ( easy_markup_people() as $handle => $u ) {
 		$out[] = array(
 			'handle' => $handle,
@@ -72,7 +76,7 @@ function easy_markup_mentioned( string $body ): array {
 add_action(
 	'easy_markup_comment_added',
 	function ( $row, $by ) {
-		if ( empty( $by['user'] ) ) {
+		if ( empty( $by['user'] ) || ! easy_markup_mention_emails_on() ) {
 			return;
 		}
 		$post = get_post( (int) $row->post_id );

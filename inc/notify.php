@@ -1,6 +1,7 @@
 <?php
 /**
- * Emails for guest comments (Markup > Settings > Guest comment emails).
+ * Emails for guest comments (Markup > Settings > Emails), and the switch for mention emails
+ * (inc/mentions.php sends those).
  *
  * When it's on, every comment left through a review link emails the addresses in the list: the page,
  * the block and its first words, the comment, the guest's name, the review link they used, and links
@@ -18,14 +19,15 @@ const EASY_MARKUP_NOTIFY_MAX = 20;
 /**
  * The guest comment email settings.
  *
- * @return array guests (bool), emails (string[]).
+ * @return array guests (bool), emails (string[]), mentions (bool; on unless turned off).
  */
 function easy_markup_notify_settings(): array {
 	$saved = get_option( 'easy_markup_notify', array() );
 	$saved = is_array( $saved ) ? $saved : array();
 	return array(
-		'guests' => ! empty( $saved['guests'] ),
-		'emails' => easy_markup_clean_emails( $saved['emails'] ?? array() ),
+		'guests'   => ! empty( $saved['guests'] ),
+		'emails'   => easy_markup_clean_emails( $saved['emails'] ?? array() ),
+		'mentions' => ! isset( $saved['mentions'] ) || ! empty( $saved['mentions'] ),
 	);
 }
 
@@ -75,8 +77,9 @@ function easy_markup_sanitize_notify( $input ): array {
 		$guests = false;
 	}
 	return array(
-		'guests' => $guests,
-		'emails' => $emails,
+		'guests'   => $guests,
+		'emails'   => $emails,
+		'mentions' => ! empty( $input['mentions'] ),
 	);
 }
 
@@ -126,3 +129,12 @@ add_action(
 	10,
 	2
 );
+
+/**
+ * Whether mentioning someone emails them (Markup > Settings > Emails).
+ *
+ * @return bool
+ */
+function easy_markup_mention_emails_on(): bool {
+	return easy_markup_notify_settings()['mentions'];
+}

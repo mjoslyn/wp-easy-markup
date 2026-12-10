@@ -199,9 +199,19 @@ function easy_markup_settings_page(): void {
 				</tr>
 			</table>
 			<?php $notify = easy_markup_notify_settings(); ?>
-			<h2><?php esc_html_e( 'Guest comment emails', 'easy-markup' ); ?></h2>
-			<p><?php esc_html_e( 'Get an email each time someone comments through a review link. Comments from editors and admins don\'t send these; they can mention each other instead.', 'easy-markup' ); ?></p>
+			<h2><?php esc_html_e( 'Emails', 'easy-markup' ); ?></h2>
 			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Email on mentions', 'easy-markup' ); ?></th>
+					<td>
+						<input type="hidden" name="easy_markup_notify[mentions]" value="0">
+						<label for="easy-markup-notify-mentions">
+							<input type="checkbox" id="easy-markup-notify-mentions" name="easy_markup_notify[mentions]" value="1" <?php checked( $notify['mentions'] ); ?>>
+							<?php esc_html_e( 'Email people when a comment mentions them', 'easy-markup' ); ?>
+						</label>
+						<p class="description"><?php esc_html_e( 'Editors and admins can mention each other by handle (an at sign and the part of the person\'s email address before the at sign). When this is off, the comment box offers no one to mention and nobody gets an email.', 'easy-markup' ); ?></p>
+					</td>
+				</tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Email on guest comments', 'easy-markup' ); ?></th>
 					<td>
@@ -209,6 +219,7 @@ function easy_markup_settings_page(): void {
 							<input type="checkbox" id="easy-markup-notify-guests" name="easy_markup_notify[guests]" value="1" <?php checked( $notify['guests'] ); ?>>
 							<?php esc_html_e( 'Send an email when a guest comments', 'easy-markup' ); ?>
 						</label>
+						<p class="description"><?php esc_html_e( 'Each time someone comments through a review link, to the addresses below. Comments from editors and admins don\'t send these.', 'easy-markup' ); ?></p>
 					</td>
 				</tr>
 				<tr>
