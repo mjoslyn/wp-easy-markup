@@ -2,10 +2,10 @@
 /**
  * Mentions between staff.
  *
- * A staff member's comment that names another staff member by handle (an at sign and the handle)
- * emails them, once per comment, never the author. A handle is the part of the person's email address
- * before the at sign, in lower case (jsmith for jsmith@example.org); when two people share one, the
- * later account (by user ID) gets jsmith2, jsmith3 and so on. Staff = users who can edit pages.
+ * A staff member's comment that names a staff member by handle (an at sign and the handle) emails
+ * them, once per comment; authors who mention themselves get the email too. A handle is the part of
+ * the person's email address before the at sign, in lower case (jsmith for jsmith@example.org); when
+ * two people share one, the later account (by user ID) gets jsmith2, jsmith3 and so on. Staff = users who can edit pages.
  * Guests' comments notify nobody. Markup > Settings > Emails turns mention emails off; then the
  * scripts offer no handles to mention.
  *
@@ -81,7 +81,7 @@ add_action(
 		}
 		$post = get_post( (int) $row->post_id );
 		foreach ( easy_markup_mentioned( (string) $row->body ) as $u ) {
-			if ( (int) $u->ID === (int) $by['user']->ID || ! $u->user_email ) {
+			if ( ! $u->user_email ) {
 				continue;
 			}
 			$show = add_query_arg( 'markup-show', (int) $row->id, get_permalink( $post ) );
