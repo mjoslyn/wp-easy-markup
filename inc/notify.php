@@ -116,13 +116,12 @@ add_action(
 			. '<p>' . nl2br( esc_html( $row->body ) ) . '</p>'
 			. ( '' !== (string) $row->snapshot ? '<p><a href="' . esc_url( easy_markup_snapshot_url( $row ) ) . '">' . esc_html__( 'See the snapshot of the page (sign-in needed)', 'easy-markup' ) . '</a></p>' : '' )
 			. '<p><a href="' . esc_url( $show ) . '">' . esc_html__( 'See it on the page', 'easy-markup' ) . '</a> · <a href="' . esc_url( $list ) . '">' . esc_html__( 'All comments on this page', 'easy-markup' ) . '</a></p>';
-		wp_mail(
-			$settings['emails'],
-			/* translators: 1: guest's name, 2: page title. */
-			sprintf( __( 'New comment from %1$s on %2$s', 'easy-markup' ), $row->author, $title ),
-			$html,
-			array( 'Content-Type: text/html; charset=UTF-8' )
-		);
+		/* translators: 1: guest's name, 2: page title. */
+		$subject = sprintf( __( 'New comment from %1$s on %2$s', 'easy-markup' ), $row->author, $title );
+		// One email per address, so recipients don't see each other's addresses.
+		foreach ( $settings['emails'] as $email ) {
+			wp_mail( $email, $subject, $html, array( 'Content-Type: text/html; charset=UTF-8' ) );
+		}
 	},
 	10,
 	2

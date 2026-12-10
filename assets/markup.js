@@ -8,6 +8,7 @@
   const cfg = window.easyMarkup;
   if (!cfg) return;
   const NAME_KEY = 'easy-markup-name';
+  const SNAPSHOT_BUDGET = 700 * 1024; // Characters of the snapshot's data: URL.
   const label = (type) => (type && cfg.labels[type]) || (type ? type.split('/').pop().replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Whole page');
   const words = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   const readName = () => {
@@ -75,15 +76,25 @@
           doc.body.appendChild(f);
         },
       });
-      const k = Math.min(1, 1600 / canvas.width, 8000 / canvas.height);
-      let out = canvas;
-      if (k < 1) {
-        out = document.createElement('canvas');
-        out.width = Math.round(canvas.width * k);
-        out.height = Math.round(canvas.height * k);
-        out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
+      const scaled = (src, k) => {
+        if (k >= 1) return src;
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.floor(src.width * k));
+        c.height = Math.max(1, Math.floor(src.height * k));
+        c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+        return c;
+      };
+      // Small enough to send on hosts that refuse large requests (nginx's default is 1 MB): lower the
+      // quality, then the size, until it fits; no picture rather than a comment that can't be sent.
+      let out = scaled(canvas, Math.min(1, 1600 / canvas.width, 8000 / canvas.height));
+      let quality = 0.72;
+      let url = out.toDataURL('image/jpeg', quality);
+      for (let tries = 0; url.length > SNAPSHOT_BUDGET && tries < 8; tries++) {
+        if (quality > 0.45) quality -= 0.13;
+        else out = scaled(out, 0.7);
+        url = out.toDataURL('image/jpeg', quality);
       }
-      return out.toDataURL('image/jpeg', 0.72);
+      return url.length <= SNAPSHOT_BUDGET ? url : null;
     } catch {
       return null;
     }
@@ -189,13 +200,19 @@
       const shot = await within(snapshot, 8000);
       const headers = { 'Content-Type': 'application/json' };
       if (cfg.nonce) headers['X-WP-Nonce'] = cfg.nonce;
-      const res = await fetch(cfg.api + 'comments', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers,
-        body: JSON.stringify({ post: cfg.post, block: block?.dataset.emBlock || '', quote, body: body.value, name: name ? name.value : undefined, snapshot: shot || undefined }),
-      }).catch(() => null);
-      const out = res ? await res.json().catch(() => null) : null;
+      const post = async (snap) => {
+        const r = await fetch(cfg.api + 'comments', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify({ post: cfg.post, block: block?.dataset.emBlock || '', type: block?.dataset.emType || '', quote, body: body.value, name: name ? name.value : undefined, snapshot: snap || undefined }),
+        }).catch(() => null);
+        return [r, r ? await r.json().catch(() => null) : null];
+      };
+      let [res, out] = await post(shot);
+      // A server that refuses the size (413), or answers with its own error page, gets the comment
+      // again without the picture.
+      if (shot && res && (res.status === 413 || !out)) [res, out] = await post(null);
       send.disabled = false;
       if (!res?.ok || !out?.ok) {
         error.textContent = out?.message || 'Your comment couldn’t be sent. Try again.';

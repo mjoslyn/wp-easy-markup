@@ -28,7 +28,8 @@ add_action(
 			'easy-markup-editor',
 			'easyMarkupEditor',
 			array(
-				'people'  => easy_markup_people_out(),
+				// Handles come from email addresses: only for people who can be mentioned themselves.
+				'people'  => current_user_can( 'edit_pages' ) ? easy_markup_people_out() : array(),
 				'canSite' => current_user_can( EASY_MARKUP_SITE_CAP ),
 				'labels'  => easy_markup_type_labels(),
 			)

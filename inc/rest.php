@@ -3,7 +3,7 @@
  * REST API (namespace easy-markup/v1). Staff calls carry the usual wp_rest nonce; a guest's comment is
  * allowed by their review-link cookie for that page (easy_markup_guest_link).
  *
- *   POST   /comments                 add (staff or guest): post, block, quote, body, name (guests)
+ *   POST   /comments                 add (staff or guest): post, block, type, quote, body, name (guests)
  *   GET    /comments?post=ID         a page's comments (staff)
  *   POST   /comments/<id>            action: resolve | reopen (staff)
  *   DELETE /comments/<id>            delete (staff)
@@ -58,6 +58,7 @@ add_action(
 							array(
 								'post'     => $post_id,
 								'block'    => (string) $r['block'],
+								'type'     => (string) $r['type'],
 								'quote'    => (string) $r['quote'],
 								'body'     => (string) $r['body'],
 								'name'     => (string) $r['name'],

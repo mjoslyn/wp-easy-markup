@@ -10,8 +10,12 @@
  * have moved the numbers (the page script and the editor sidebar check the words).
  *
  * Only the page's own content is numbered: not the header, footer or template, and not the inside of a
- * synced pattern (those render from their own content). A rendered block is matched to the next saved
- * block of the same name; one that doesn't match (a synced pattern's inside) is skipped.
+ * synced pattern or anything another post's content brings in (a Query Loop's excerpts). Rendering is
+ * followed down the saved block tree: a rendered block is matched to the next saved block of the same
+ * name among its parent's saved children, skipping saved blocks that didn't render (hidden by a
+ * plugin, say). A rendered block with no saved match, and everything inside it, gets no number.
+ * Each pass of the_content keeps its own state, so a pass run inside another (an excerpt, a pattern)
+ * leaves the outer one's numbering alone.
  *
  * @package EasyMarkup
  */
@@ -61,22 +65,60 @@ function easy_markup_blocks_of( int $post_id ): array {
 	return $out;
 }
 
-/** While the main page's content renders: the saved block names to match, and how far along. */
-$GLOBALS['easy_markup_render'] = null;
+/**
+ * The saved content's blocks as a tree, numbered as easy_markup_blocks_of() numbers them.
+ *
+ * @param array $blocks Parsed blocks.
+ * @param int   $n      The last number given.
+ * @return array[] Each array( 'name' => ..., 'id' => 'b7', 'kids' => array( ... ) ).
+ */
+function easy_markup_block_tree( array $blocks, int &$n = 0 ): array {
+	$out = array();
+	foreach ( $blocks as $b ) {
+		if ( empty( $b['blockName'] ) ) {
+			continue;
+		}
+		++$n;
+		$node         = array(
+			'name' => $b['blockName'],
+			'id'   => 'b' . $n,
+		);
+		$node['kids'] = easy_markup_block_tree( (array) ( $b['innerBlocks'] ?? array() ), $n );
+		$out[]        = $node;
+	}
+	return $out;
+}
+
+/**
+ * One entry per the_content pass under way, innermost last: null for a pass that isn't numbered, or
+ * array( 'frames' => array( array( 'kids' => saved blocks to match, 'pos' => next to try, 'seq' => ... ) ) ).
+ */
+$GLOBALS['easy_markup_passes'] = array();
+/** Tags each numbered pass's rendered blocks, so the end of a block finds its frame. */
+$GLOBALS['easy_markup_seq'] = 0;
 
 add_filter(
 	'the_content',
 	function ( $content ) {
 		// do_blocks runs at priority 9. Number only the main page's content, for people who may comment.
 		// Every pass of the main page's content starts at b1, so an SEO plugin reading the content for a
-		// description first doesn't throw the page's numbers off.
-		$id = (int) get_the_ID();
+		// description first doesn't throw the page's numbers off. Every pass pushes an entry and priority
+		// 10 pops it, so passes nested inside this one (excerpts) don't end it.
+		$id    = (int) get_the_ID();
+		$state = null;
 		if ( is_singular() && $id && (int) get_queried_object_id() === $id && easy_markup_can_comment( $id ) ) {
-			$GLOBALS['easy_markup_render'] = array(
-				'expect' => array_column( easy_markup_blocks_of( $id ), 'type' ),
-				'pos'    => 0,
+			$post  = get_post( $id );
+			$state = array(
+				'frames' => array(
+					array(
+						'kids' => easy_markup_block_tree( parse_blocks( (string) $post->post_content ) ),
+						'pos'  => 0,
+						'seq'  => 0,
+					),
+				),
 			);
 		}
+		$GLOBALS['easy_markup_passes'][] = $state;
 		return $content;
 	},
 	8
@@ -85,7 +127,7 @@ add_filter(
 add_filter(
 	'the_content',
 	function ( $content ) {
-		$GLOBALS['easy_markup_render'] = null;
+		array_pop( $GLOBALS['easy_markup_passes'] );
 		return $content;
 	},
 	10
@@ -94,14 +136,32 @@ add_filter(
 add_filter(
 	'render_block_data',
 	function ( $parsed ) {
-		$r = &$GLOBALS['easy_markup_render'];
-		if ( ! $r || empty( $parsed['blockName'] ) ) {
+		$passes = &$GLOBALS['easy_markup_passes'];
+		$last   = array_key_last( $passes );
+		if ( null === $last || ! $passes[ $last ] || empty( $parsed['blockName'] ) ) {
 			return $parsed;
 		}
-		if ( ( $r['expect'][ $r['pos'] ] ?? null ) === $parsed['blockName'] ) {
-			++$r['pos'];
-			$parsed['attrs']['__emBlock'] = 'b' . $r['pos'];
+		$frames = &$passes[ $last ]['frames'];
+		$top    = &$frames[ count( $frames ) - 1 ];
+		$kids   = array();
+		$count  = count( $top['kids'] );
+		for ( $k = $top['pos']; $k < $count; $k++ ) {
+			if ( $top['kids'][ $k ]['name'] === $parsed['blockName'] ) {
+				$top['pos']                   = $k + 1;
+				$parsed['attrs']['__emBlock'] = $top['kids'][ $k ]['id'];
+				$kids                         = $top['kids'][ $k ]['kids'];
+				break;
+			}
 		}
+		unset( $top );
+		// The block's inner blocks are matched among its own saved children (none if it had no match).
+		$seq                          = ++$GLOBALS['easy_markup_seq'];
+		$parsed['attrs']['__emFrame'] = $seq;
+		$frames[]                     = array(
+			'kids' => $kids,
+			'pos'  => 0,
+			'seq'  => $seq,
+		);
 		return $parsed;
 	}
 );
@@ -109,6 +169,18 @@ add_filter(
 add_filter(
 	'render_block',
 	function ( $html, $block ) {
+		$seq = (int) ( $block['attrs']['__emFrame'] ?? 0 );
+		if ( $seq ) {
+			$passes = &$GLOBALS['easy_markup_passes'];
+			$last   = array_key_last( $passes );
+			if ( null !== $last && $passes[ $last ] ) {
+				$frames = &$passes[ $last ]['frames'];
+				$at     = array_search( $seq, array_column( $frames, 'seq' ), true );
+				if ( false !== $at && $at > 0 ) {
+					array_splice( $frames, $at );
+				}
+			}
+		}
 		$id = $block['attrs']['__emBlock'] ?? '';
 		if ( ! $id || '' === trim( (string) $html ) ) {
 			return $html;

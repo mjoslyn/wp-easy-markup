@@ -79,8 +79,53 @@ function easy_markup_install(): void {
 		KEY post_id (post_id)
 	) $charset;"
 	);
+	easy_markup_delete_orphans();
 	update_option( 'easy_markup_db_version', EASY_MARKUP_DB_VERSION, false );
 }
+
+/**
+ * Delete a page's comments (with their snapshots) and its review links.
+ *
+ * @param int $post_id Page ID.
+ * @return void
+ */
+function easy_markup_delete_post_data( int $post_id ): void {
+	global $wpdb;
+	if ( $post_id < 1 ) {
+		return; // 0 is the site links' page; never a real page.
+	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table.
+	$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE post_id = %d', easy_markup_table( 'comments' ), $post_id ) );
+	foreach ( $ids as $id ) {
+		easy_markup_delete_comment( (int) $id );
+	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table.
+	$wpdb->delete( easy_markup_table( 'links' ), array( 'post_id' => $post_id ) );
+}
+
+/**
+ * Delete the data of pages deleted before the plugin cleaned up after them.
+ *
+ * @return void
+ */
+function easy_markup_delete_orphans(): void {
+	global $wpdb;
+	foreach ( array( 'comments', 'links' ) as $table ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table.
+		$gone = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT t.post_id FROM %i t LEFT JOIN %i p ON p.ID = t.post_id WHERE t.post_id > 0 AND p.ID IS NULL', easy_markup_table( $table ), $wpdb->posts ) );
+		foreach ( $gone as $post_id ) {
+			easy_markup_delete_post_data( (int) $post_id );
+		}
+	}
+}
+
+// A page deleted for good takes its comments, snapshots and review links with it.
+add_action(
+	'before_delete_post',
+	function ( $post_id ) {
+		easy_markup_delete_post_data( (int) $post_id );
+	}
+);
 
 add_action(
 	'plugins_loaded',
@@ -94,7 +139,7 @@ add_action(
 /**
  * Why a comment wasn't taken.
  *
- * @param string $code One of empty, long, missing, block, name, limit, access, failed.
+ * @param string $code One of empty, long, missing, block, moved, name, limit, access, failed.
  * @return WP_Error
  */
 function easy_markup_error( string $code ): WP_Error {
@@ -104,6 +149,7 @@ function easy_markup_error( string $code ): WP_Error {
 		'long'    => sprintf( __( 'A comment can be at most %d characters.', 'easy-markup' ), EASY_MARKUP_BODY_MAX ),
 		'missing' => __( 'That page isn\'t available for comments.', 'easy-markup' ),
 		'block'   => __( 'That block isn\'t in the saved page. Save the page, then comment.', 'easy-markup' ),
+		'moved'   => __( 'That block has moved since the page loaded. Save or reload the page, then comment.', 'easy-markup' ),
 		'name'    => __( 'Add your name, so the editors know who wrote it.', 'easy-markup' ),
 		'limit'   => __( 'Too many comments for now. Please wait a while and try again.', 'easy-markup' ),
 		'access'  => __( 'You can\'t comment on this page. Open the review link again.', 'easy-markup' ),
@@ -120,8 +166,8 @@ function easy_markup_error( string $code ): WP_Error {
 /**
  * Leave a comment.
  *
- * @param array $c  post, block ('' for the whole page), body, quote (the block's words as shown), name (guests),
- *                  snapshot (a data: URL of the page, when snapshots are on).
+ * @param array $c  post, block ('' for the whole page), type (the block's name as shown; when given, it must
+ *                  match the saved block), body, quote (the block's words as shown), name (guests), snapshot (a data: URL of the page, when snapshots are on).
  * @param array $by array( 'user' => WP_User ) or array( 'link' => link row ).
  * @return object|WP_Error The comment row, or why it wasn't taken.
  */
@@ -148,6 +194,12 @@ function easy_markup_add_comment( array $c, array $by ) {
 			return easy_markup_error( 'block' );
 		}
 		$type = $blocks[ $block ]['type'];
+		// The page or editor numbered the blocks differently from the saved page: refuse rather than
+		// file the comment against an unrelated block.
+		$shown = (string) ( $c['type'] ?? '' );
+		if ( '' !== $shown && $shown !== $type ) {
+			return easy_markup_error( 'moved' );
+		}
 	}
 	// The words as the page showed them (dynamic blocks such as forms have none in the saved content).
 	$quote = mb_substr( trim( preg_replace( '/\s+/u', ' ', sanitize_text_field( (string) ( $c['quote'] ?? '' ) ) ) ), 0, EASY_MARKUP_QUOTE_MAX );

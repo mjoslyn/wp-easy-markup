@@ -18,28 +18,38 @@
 
   const label = (type) => (type && cfg.labels[type]) || (type ? type.split('/').pop().replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Whole page');
 
-  /** Every block in the editor, in order (inner blocks after their parent), as the page numbers them. */
+  /**
+   * The editor's blocks in order (inner blocks after their parent), numbered as the saved page numbers
+   * them (inc/blocks.php): the inside of a synced pattern isn't counted (it is saved in its own post),
+   * nor classic content (core/freeform), which the saved page has no block for.
+   */
   const flatten = (blocks, out = []) => {
     for (const b of blocks) {
+      if (b.name === 'core/freeform') continue;
       out.push(b);
-      if (b.innerBlocks?.length) flatten(b.innerBlocks, out);
+      if (b.name !== 'core/block' && b.innerBlocks?.length) flatten(b.innerBlocks, out);
     }
     return out;
   };
   const textOf = (b) => {
     const a = b.attributes || {};
     const raw = [a.content, a.value, a.text, a.citation, a.caption, a.alt].map((v) => (v == null ? '' : String(v))).join(' ');
-    const div = document.createElement('div');
-    // Line breaks and block tags become spaces, so words on either side don't run together.
-    div.innerHTML = raw.replace(/<br\s*\/?>|<\/(p|li|h\d|div)>/gi, ' ');
-    return (div.textContent || '').replace(/\s+/g, ' ').trim();
+    // Line breaks and block tags become spaces, so words on either side don't run together. Parsed in a
+    // separate document, where nothing in the text (an <img onerror>, say) can load or run.
+    const doc = new DOMParser().parseFromString(raw.replace(/<br\s*\/?>|<\/(p|li|h\d|div)>/gi, ' '), 'text/html');
+    return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
   };
 
   function CommentsSidebar() {
     const postId = useSelect((s) => s('core/editor').getCurrentPostId(), []);
     const status = useSelect((s) => s('core/editor').getEditedPostAttribute('status'), []);
     const dirty = useSelect((s) => s('core/editor').isEditedPostDirty(), []);
-    const blocks = useSelect((s) => s('core/block-editor').getBlocks(), []);
+    // The page's own blocks: when the editor shows the template, those inside its Post Content block.
+    const blocks = useSelect((s) => {
+      const be = s('core/block-editor');
+      const content = be.getBlocksByName?.('core/post-content')?.[0];
+      return content ? be.getBlocks(content) : be.getBlocks();
+    }, []);
     const selectedId = useSelect((s) => s('core/block-editor').getSelectedBlockClientId(), []);
     const { selectBlock } = useDispatch('core/block-editor');
 
@@ -115,7 +125,7 @@
 
     const add = (e) => {
       e.preventDefault();
-      act(() => apiFetch({ path: '/easy-markup/v1/comments', method: 'POST', data: { post: postId, block: selected?.id || '', quote: selected?.words || '', body: text } })).then((ok) => ok && setText(''));
+      act(() => apiFetch({ path: '/easy-markup/v1/comments', method: 'POST', data: { post: postId, block: selected?.id || '', type: selected?.type || '', quote: selected?.words || '', body: text } })).then((ok) => ok && setText(''));
     };
 
     const all = rows || [];

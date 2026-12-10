@@ -5,7 +5,8 @@
  *
  * The page script captures the page (html2canvas, bundled in assets/vendor) when the comment box opens,
  * scaled to fit 1600 x 8000, and sends it with the comment as a data: URL. Here it is checked (PNG, JPEG or WebP, at most
- * EASY_MARKUP_SNAPSHOT_MAX_BYTES, at most 12000px a side), then re-encoded as a JPEG at most 1600px wide, which
+ * EASY_MARKUP_SNAPSHOT_MAX_BYTES, at most 1600 x 8000 like the page script makes, so decoding it stays
+ * small), then re-encoded as a JPEG at most 1600px wide, which
  * also drops anything hidden in the file. It is stored under uploads/easy-markup-snapshots with a
  * random name and is never linked directly: staff view it through admin-post.php, which checks they
  * can edit the comment's page. Deleting a comment deletes its snapshot.
@@ -17,8 +18,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const EASY_MARKUP_SNAPSHOT_MAX_BYTES = 6 * MB_IN_BYTES;
-const EASY_MARKUP_SNAPSHOT_MAX_WIDTH = 1600;
+const EASY_MARKUP_SNAPSHOT_MAX_BYTES  = 6 * MB_IN_BYTES;
+const EASY_MARKUP_SNAPSHOT_MAX_WIDTH  = 1600;
+const EASY_MARKUP_SNAPSHOT_MAX_HEIGHT = 8000;
 
 /**
  * Whether block snapshots are on.
@@ -66,7 +68,7 @@ function easy_markup_store_snapshot( string $data_url ): string {
 		return '';
 	}
 	$info = getimagesizefromstring( $bytes );
-	if ( ! $info || ! in_array( $info[2], array( IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP ), true ) || $info[0] < 1 || $info[1] < 1 || $info[0] > 12000 || $info[1] > 12000 ) {
+	if ( ! $info || ! in_array( $info[2], array( IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP ), true ) || $info[0] < 1 || $info[1] < 1 || $info[0] > EASY_MARKUP_SNAPSHOT_MAX_WIDTH || $info[1] > EASY_MARKUP_SNAPSHOT_MAX_HEIGHT ) {
 		return '';
 	}
 	$dir = easy_markup_snapshot_dir();
