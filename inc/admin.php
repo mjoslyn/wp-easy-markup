@@ -139,7 +139,12 @@ function easy_markup_admin_comments_tab(): void {
 			fn( $r ) => current_user_can( 'edit_post', (int) $r->post_id )
 		)
 	);
-	$pages  = easy_markup_pages_with_comments();
+	$pages  = array_values(
+		array_filter(
+			easy_markup_pages_with_comments(),
+			fn( $p ) => current_user_can( 'edit_post', (int) $p->post_id )
+		)
+	);
 	$base   = admin_url( 'admin.php?page=easy-markup' );
 	?>
 		<p>Comments left on pages and their blocks, by editors and by guests with a review link. Turn on comment mode from the admin bar on any page (Markup &gt; Comment on this page), or use the Comments sidebar in the editor.</p>

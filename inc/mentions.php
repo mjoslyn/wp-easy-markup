@@ -76,7 +76,9 @@ function easy_markup_mentioned( string $body ): array {
 add_action(
 	'easy_markup_comment_added',
 	function ( $row, $by ) {
-		if ( empty( $by['user'] ) || ! easy_markup_mention_emails_on() ) {
+		// Only people who can be mentioned themselves (editors and admins) send mention emails, not
+		// Contributors or Authors commenting on their own posts.
+		if ( empty( $by['user'] ) || ! user_can( $by['user'], 'edit_pages' ) || ! easy_markup_mention_emails_on() ) {
 			return;
 		}
 		$post = get_post( (int) $row->post_id );

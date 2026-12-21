@@ -66,7 +66,20 @@ add_action(
 							),
 							$by
 						);
-						return is_wp_error( $row ) ? $row : rest_ensure_response(
+						if ( is_wp_error( $row ) ) {
+							return $row;
+						}
+						// Guests get no copy of the stored comment: its quote can be the block's saved words,
+						// which a guest may not be able to see (a password-protected page, a hidden block).
+						if ( isset( $by['link'] ) ) {
+							return rest_ensure_response(
+								array(
+									'ok' => true,
+									'id' => (int) $row->id,
+								)
+							);
+						}
+						return rest_ensure_response(
 							array(
 								'ok'      => true,
 								'comment' => easy_markup_comment_out( $row ),

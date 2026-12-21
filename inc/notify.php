@@ -16,6 +16,9 @@ defined( 'ABSPATH' ) || exit;
 /** The most addresses kept. */
 const EASY_MARKUP_NOTIFY_MAX = 20;
 
+/** Guest comment emails one review link may send in an hour (each to every address); later comments send none. */
+const EASY_MARKUP_NOTIFY_PER_LINK_HOUR = 10;
+
 /**
  * The guest comment email settings.
  *
@@ -93,6 +96,13 @@ add_action(
 		if ( ! $settings['guests'] || ! $settings['emails'] ) {
 			return;
 		}
+		// A cap per link, so one link's guests can't flood the list with emails.
+		$key  = 'easy_markup_notified_' . (int) $by['link']->id;
+		$sent = (int) get_transient( $key );
+		if ( $sent >= EASY_MARKUP_NOTIFY_PER_LINK_HOUR ) {
+			return;
+		}
+		set_transient( $key, $sent + 1, HOUR_IN_SECONDS );
 		$post  = get_post( (int) $row->post_id );
 		$title = wp_strip_all_tags( get_the_title( $post ) );
 		$link  = $by['link'];
